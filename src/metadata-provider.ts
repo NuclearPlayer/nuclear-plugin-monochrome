@@ -3,6 +3,7 @@ import type { MetadataProvider } from '@nuclearplayer/plugin-sdk';
 import type { MonochromeClient } from './client';
 import { METADATA_PROVIDER_ID, STREAMING_PROVIDER_ID } from './config';
 import {
+  mapArtistToArtistBio,
   mapReleaseToAlbum,
   mapReleaseToAlbumRef,
   mapSearchArtistToArtistRef,
@@ -19,32 +20,37 @@ export const createMetadataProvider = (
   name: 'Monochrome',
   streamingProviderId: STREAMING_PROVIDER_ID,
   searchCapabilities: ['artists', 'albums', 'tracks'],
-  artistMetadataCapabilities: ['artistAlbums', 'artistTopTracks'],
+  artistMetadataCapabilities: ['artistBio', 'artistAlbums', 'artistTopTracks'],
   albumMetadataCapabilities: ['albumDetails'],
 
   searchArtists: async (params) => {
     const response = await client.searchArtists(params.query, params.limit);
-    return response.artists.map(mapSearchArtistToArtistRef);
+    return (response.artists ?? []).map(mapSearchArtistToArtistRef);
   },
 
   searchAlbums: async (params) => {
     const response = await client.searchReleases(params.query, params.limit);
-    return response.releases.map(mapSearchReleaseToAlbumRef);
+    return (response.releases ?? []).map(mapSearchReleaseToAlbumRef);
   },
 
   searchTracks: async (params) => {
     const response = await client.searchTracks(params.query, params.limit);
-    return response.tracks.map(mapSearchTrackToTrack);
+    return (response.tracks ?? []).map(mapSearchTrackToTrack);
+  },
+
+  fetchArtistBio: async (artistId) => {
+    const artist = await client.getArtist(artistId);
+    return mapArtistToArtistBio(artist);
   },
 
   fetchArtistAlbums: async (artistId) => {
     const artist = await client.getArtist(artistId);
-    return artist.releases.map(mapReleaseToAlbumRef);
+    return (artist.releases ?? []).map(mapReleaseToAlbumRef);
   },
 
   fetchArtistTopTracks: async (artistId) => {
     const artist = await client.getArtist(artistId);
-    return artist.topTracks.map(mapTrackToTrackRef);
+    return (artist.topTracks ?? []).map(mapTrackToTrackRef);
   },
 
   fetchAlbumDetails: async (albumId) => {
