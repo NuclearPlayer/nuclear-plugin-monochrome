@@ -46,6 +46,9 @@ export type MonochromeSearchArtist = {
 export type MonochromeArtist = {
   artistId: string;
   name: string;
+  avatar: string | null;
+  bio: string | null;
+  biography: string | null;
   topTracks: MonochromeTrack[];
   releases: MonochromeRelease[];
 };
@@ -60,4 +63,9 @@ export type MonochromeReleaseSearchResponse = {
 
 export type MonochromeArtistSearchResponse = {
   artists: MonochromeSearchArtist[];
+};
+
+export type MonochromeSession = {
+  session: string;
+  expires: number;
 };

@@ -1,6 +1,11 @@
 import type { FetchFunction } from '@nuclearplayer/plugin-sdk';
 
-import { ARTIST_CACHE_TTL_MS, MONOCHROME_API_URL } from './config';
+import {
+  ARTIST_CACHE_TTL_MS,
+  MONOCHROME_API_URL,
+  MONOCHROME_V2_API_URL,
+} from './config';
+import { PlaybackSession } from './playback-session';
 import type {
   MonochromeArtist,
   MonochromeArtistSearchResponse,
@@ -10,6 +15,7 @@ import type {
 } from './types';
 
 const DEFAULT_SEARCH_LIMIT = 25;
+const REQUEST_TIMEOUT_MS = 20_000;
 
 type CacheEntry<T> = {
   data: T;
@@ -18,18 +24,67 @@ type CacheEntry<T> = {
 
 export class MonochromeClient {
   #artistCache = new Map<string, CacheEntry<MonochromeArtist>>();
+  #playbackSession: PlaybackSession;
 
-  constructor(private readonly fetch: FetchFunction) {}
+  constructor(private readonly fetch: FetchFunction) {
+    this.#playbackSession = new PlaybackSession(this.fetch, (promise, label) =>
+      this.#withTimeout(promise, label),
+    );
+  }
+
+  async #withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(
+                new Error(`${label} timed out after ${REQUEST_TIMEOUT_MS}ms`),
+              ),
+            REQUEST_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
 
   async #request<T>(path: string, params: Record<string, string> = {}) {
-    const url = new URL(path, MONOCHROME_API_URL);
-    url.search = new URLSearchParams(params).toString();
+    const query = new URLSearchParams(params).toString();
+    const url = `${MONOCHROME_API_URL}${path}${query ? `?${query}` : ''}`;
 
-    const response = await this.fetch(url.toString());
-    if (!response.ok) {
-      throw new Error(`Monochrome API error: ${response.status} for ${path}`);
+    // One retry on transient gateway errors; the timeout bounds each attempt
+    // because the host fetch offers no cancellation of its own.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let response: Response;
+      try {
+        response = await this.#withTimeout(
+          this.fetch(url),
+          `Monochrome ${path}`,
+        );
+      } catch (error) {
+        if (attempt === 0) {
+          continue;
+        }
+        throw error;
+      }
+      if (response.ok) {
+        return response.json() as Promise<T>;
+      }
+      const retryable =
+        response.status === 502 ||
+        response.status === 503 ||
+        response.status === 504;
+      if (!retryable || attempt === 1) {
+        throw new Error(`Monochrome API error: ${response.status} for ${path}`);
+      }
     }
-    return response.json() as Promise<T>;
+    throw new Error(`Monochrome API error for ${path}`);
   }
 
   async #search<T>(
@@ -78,7 +133,17 @@ export class MonochromeClient {
     return data;
   }
 
-  streamUrl(trackId: string) {
-    return new URL(`/track/${trackId}`, MONOCHROME_API_URL).toString();
+  async listenUrl(trackId: string): Promise<string> {
+    const session = await this.#playbackSession.ensureSession();
+    if (!session) {
+      // No session record at all (check failed/cancelled and suppression is
+      // active): throwing here keeps core from caching a session-less URL
+      // as this candidate's resolved stream.
+      throw new Error(
+        'Monochrome playback check failed; try again in a moment',
+      );
+    }
+    const url = `${MONOCHROME_V2_API_URL}/listen/${encodeURIComponent(trackId)}?q=lossless`;
+    return this.#playbackSession.withSession(url);
   }
 }

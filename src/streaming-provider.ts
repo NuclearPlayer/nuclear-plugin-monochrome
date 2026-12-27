@@ -22,7 +22,7 @@ export const createStreamingProvider = (
   },
 
   getStreamUrl: async (candidateId) => ({
-    url: client.streamUrl(candidateId),
+    url: await client.listenUrl(candidateId),
     protocol: 'https',
     mimeType: 'audio/flac',
     source: {
