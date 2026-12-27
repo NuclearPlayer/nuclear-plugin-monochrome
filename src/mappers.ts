@@ -1,6 +1,7 @@
 import type {
   Album,
   AlbumRef,
+  ArtistBio,
   ArtistCredit,
   ArtistRef,
   ArtworkSet,
@@ -12,6 +13,7 @@ import type {
 
 import { METADATA_PROVIDER_ID } from './config';
 import type {
+  MonochromeArtist,
   MonochromeArtistSummary,
   MonochromeRelease,
   MonochromeSearchArtist,
@@ -62,24 +64,35 @@ export const mapSearchReleaseToAlbumRef = (
   release: MonochromeSearchRelease,
 ): AlbumRef => ({
   title: release.title,
-  artists: release.artistIds.map((artistId, index) => ({
-    name: release.artistNames[index],
+  artists: (release.artistIds ?? []).map((artistId, index) => ({
+    name: release.artistNames?.[index] ?? '',
     source: makeSource(artistId),
   })),
   artwork: makeArtworkSet(release.artwork),
   source: makeSource(release.releaseId),
 });
 
+export const mapArtistToArtistBio = (artist: MonochromeArtist): ArtistBio => ({
+  name: artist.name,
+  bio: artist.biography?.trim()
+    ? artist.biography
+    : artist.bio?.trim()
+      ? artist.bio
+      : undefined,
+  artwork: makeArtworkSet(artist.avatar),
+  source: makeSource(artist.artistId),
+});
+
 export const mapReleaseToAlbumRef = (release: MonochromeRelease): AlbumRef => ({
   title: release.title,
-  artists: release.artists.map(mapArtistSummaryToArtistRef),
+  artists: (release.artists ?? []).map(mapArtistSummaryToArtistRef),
   artwork: makeArtworkSet(release.artwork),
   source: makeSource(release.releaseId),
 });
 
 export const mapTrackToTrackRef = (track: MonochromeTrack): TrackRef => ({
   title: track.title,
-  artists: track.artists.map(mapArtistSummaryToArtistRef),
+  artists: (track.artists ?? []).map(mapArtistSummaryToArtistRef),
   artwork: makeArtworkSet(track.artwork),
   source: makeSource(track.trackId),
 });
@@ -93,12 +106,12 @@ const mapReleaseDate = (releaseDate: string | null): Album['releaseDate'] => {
 
 export const mapReleaseToAlbum = (release: MonochromeRelease): Album => ({
   title: release.title,
-  artists: release.artists.map((artist) => ({
+  artists: (release.artists ?? []).map((artist) => ({
     name: artist.name,
     roles: ['main'],
     source: makeSource(artist.artistId),
   })),
-  tracks: release.tracks.map(mapTrackToTrackRef),
+  tracks: (release.tracks ?? []).map(mapTrackToTrackRef),
   releaseDate: mapReleaseDate(release.releaseDate),
   artwork: makeArtworkSet(release.artwork),
   source: makeSource(release.releaseId),
@@ -106,7 +119,7 @@ export const mapReleaseToAlbum = (release: MonochromeRelease): Album => ({
 
 export const mapSearchTrackToTrack = (track: MonochromeSearchTrack): Track => ({
   title: track.title,
-  artists: mapArtistCredits(track.artistIds, track.artistNames),
+  artists: mapArtistCredits(track.artistIds ?? [], track.artistNames ?? []),
   durationMs: track.duration,
   artwork: makeArtworkSet(track.artwork),
   source: makeSource(track.trackId),
@@ -116,7 +129,7 @@ export const mapSearchTrackToStreamCandidate = (
   track: MonochromeSearchTrack,
 ): StreamCandidate => ({
   id: track.trackId,
-  title: `${track.artistNames.join(', ')} - ${track.title}`,
+  title: `${(track.artistNames ?? []).join(', ')} - ${track.title}`,
   durationMs: track.duration,
   thumbnail: track.artwork ?? undefined,
   failed: false,
