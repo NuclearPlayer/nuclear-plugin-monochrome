@@ -11,7 +11,7 @@
     "category": "streaming",
     "icon": {
       "type": "link",
-      "link": "https://raw.githubusercontent.com/NuclearPlayer/nuclear-plugin-monochrome/main/assets/icon.png"
+      "link": "https://raw.githubusercontent.com/NuclearPlayer/nuclear-plugin-monochrome/master/assets/icon.png"
     },
     "permissions": []
   },
